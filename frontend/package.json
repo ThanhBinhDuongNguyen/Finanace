@@ -20,6 +20,11 @@
     "react-redux": "^9.2.0",
     "recharts": "^2.15.1"
   },
+  "overrides": {
+    "next": {
+      "postcss": "8.5.34"
+    }
+  },
   "devDependencies": {
     "@eslint/eslintrc": "^3.2.0",
     "@playwright/test": "^1.65.1",

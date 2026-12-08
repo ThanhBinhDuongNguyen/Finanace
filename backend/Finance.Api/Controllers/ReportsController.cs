@@ -39,7 +39,14 @@ public sealed class ReportsController(FinanceDbContext db, ICurrentActor actor) 
     {
         actor.RequireShop(shopCode); var shop = FinanceRules.Scope(shopCode);
         var journals = await db.JournalEntries.Include(j => j.Lines).Where(j => j.ShopCode == shop).ToListAsync(ct);
-        static string Cell(string value) => "\"" + ((value.TrimStart().StartsWith('=') || value.TrimStart().StartsWith('+') || value.TrimStart().StartsWith('-') || value.TrimStart().StartsWith('@')) ? "'" : "") + value.Replace("\"", "\"\"") + "\"";
+        static string Cell(string value)
+        {
+            var trimmed = value.AsSpan().TrimStart();
+            if (value.StartsWith('\t') || value.StartsWith('\r') || value.StartsWith('\n') ||
+                (!trimmed.IsEmpty && "=+-@".Contains(trimmed[0])))
+                value = "'" + value;
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
         var csv = new StringBuilder("JournalId,Source,Period,Currency,Account,Debit,Credit\r\n");
         foreach (var journal in journals) foreach (var line in journal.Lines) csv.AppendLine(string.Join(",", Cell(journal.Id.ToString()), Cell(journal.ReferenceId), Cell(journal.Period.ToString("yyyy-MM-dd")), Cell(journal.Currency), Cell(line.AccountCode), line.Debit.ToString(CultureInfo.InvariantCulture), line.Credit.ToString(CultureInfo.InvariantCulture)));
         return File(Encoding.UTF8.GetBytes(csv.ToString()), "text/csv; charset=utf-8", "journals.csv");
