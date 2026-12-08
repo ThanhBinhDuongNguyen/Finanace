@@ -22,6 +22,10 @@ dotnet run --project backend/Finance.Api --urls http://127.0.0.1:5080
 Swagger chạy tại `http://127.0.0.1:5080/swagger`.
 SQLite được tạo tự động tại `backend/Finance.Api/finance.db`, nâng cấp schema bằng EF Core Migrations và không được commit.
 
+## Chạy bằng container
+
+Từ thư mục gốc, chạy `docker compose up --build`. Frontend chạy tại `http://127.0.0.1:3100`, API được công bố tại `http://127.0.0.1:5116` để không trùng cổng OMS, và SQLite được lưu trong volume `finance-data`. Compose mặc định dùng `Development` để các tài khoản demo hoạt động; khi triển khai thật phải đặt `ASPNETCORE_ENVIRONMENT=Production` và cấp `FinanceUsers`/approval limits bằng secret.
+
 Vòng đầu đã có `POST`/`GET /api/finance/import-batches`: lưu batch import, đưa dòng thiếu mã/loại nghiệp vụ hoặc số tiền 0 vào quarantine, và trả batch cũ khi payload trùng checksum.
 
 `POST`/`GET /api/finance/reconciliation/payouts`, `bank-transactions` và `cases` phục vụ đối soát payout-ngân hàng. Case vượt tolerance là `Disputed`; case trong tolerance cần người duyệt khác người đề xuất để thành `FullyMatched`.
@@ -56,7 +60,7 @@ Không gộp role Maker và Checker cho cùng người nếu cần giữ kiểm 
 
 ## Chạy kiểm thử
 
-Cần SDK .NET 10 (đọc solution `.slnx`), runtime .NET 8 và Node 22.
+Cần SDK .NET 10 (đọc solution `.slnx`), runtime .NET 10 và Node 22.
 
 ```powershell
 dotnet test Finance.slnx --logger trx

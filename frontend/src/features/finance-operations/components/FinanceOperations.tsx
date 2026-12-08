@@ -16,6 +16,7 @@ import { LedgerReportPanel } from "./LedgerReportPanel";
 import { ExtensionPanel } from "./ExtensionPanel";
 import { extensionService } from "../../../services/finance/extension.service";
 import { ControlsPanel } from "./ControlsPanel";
+import { PlanningPanel } from "./PlanningPanel";
 import { DataDetail } from "../../../components/ui/DataDetail";
 import { MetricCard } from "../../../components/ui/MetricCard";
 
@@ -30,6 +31,7 @@ const sections = [
   { id: "report", label: "Báo cáo nguồn", description: "Đọc số liệu từ journal và truy về bút toán, chứng từ liên quan." },
   { id: "extensions", label: "Đơn & chứng từ", description: "Quản lý nguồn đơn, hoàn tiền, giá vốn và hồ sơ chứng từ." },
   { id: "controls", label: "Kiểm soát", description: "Quản lý dung sai, phê duyệt mở kỳ và chuyển nguồn có thẩm quyền." },
+  { id: "planning", label: "Kế hoạch thương mại", description: "Theo dõi tiền dự kiến thu chi và lãi lỗ theo ngày." },
 ] as const;
 type SectionId = typeof sections[number]["id"];
 const WorkspaceContext = createContext<SectionId>("imports");
@@ -153,5 +155,6 @@ export function FinanceOperations() {
     <Card section="report" title="Tổng hợp và truy nguồn journal"><LedgerReportPanel shopCode={shopCode} currency={currency} period={period} /></Card>
     <Card section="extensions" title="Đơn nguồn, hoàn tiền, giá vốn và chứng từ"><ExtensionPanel shopCode={shopCode} currency={currency} actor={actor} roles={roles} /></Card>
     <Card section="controls" title="Chính sách, mở lại kỳ và chuyển nguồn"><ControlsPanel shopCode={shopCode} currency={currency} roles={roles} username={actor} period={period} /></Card>
+    {activeSection.id === "planning" && <Card section="planning" title="Dòng tiền và hiệu quả bán hàng"><PlanningPanel key={`${shopCode}:${currency}`} shopCode={shopCode} currency={currency} canEdit={permitted("Maker", "Controller")} /></Card>}
   </div></WorkspaceContext.Provider>;
 }

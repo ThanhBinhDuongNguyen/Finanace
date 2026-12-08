@@ -11,6 +11,7 @@ const icons: IconName[] = ["overview", "profit", "balance", "cash", "health", "c
 const operationLinks = [
   ["imports", "Nhập dữ liệu"], ["reconciliation", "Đối soát"], ["exceptions", "Ngoại lệ"], ["ledger", "Sổ quản trị"],
   ["classification", "Phân loại"], ["report", "Báo cáo nguồn"], ["extensions", "Đơn & chứng từ"], ["controls", "Kiểm soát"],
+  ["planning", "Kế hoạch thương mại"],
 ] as const;
 const storageKey = "finance.sidebar.collapsed";
 function subscribe(callback: () => void) { window.addEventListener("storage", callback); window.addEventListener("finance-sidebar", callback); return () => { window.removeEventListener("storage", callback); window.removeEventListener("finance-sidebar", callback); }; }

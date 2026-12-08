@@ -23,6 +23,37 @@ test("all report routes render and contain horizontal overflow at desktop and mo
   expect(pageErrors).toEqual([]);
 });
 
+test("store tracking reconciles chain totals and period ratios", async ({ page }) => {
+  await page.goto("/theo-doi-cua-hang");
+  await expect(page.getByText("Báo cáo minh họa", { exact: true })).toBeVisible();
+  const store = page.getByRole("combobox", { name: "Cửa hàng:", exact: true });
+  const table = page.getByRole("table", { name: "Lãi lỗ và hiệu quả cửa hàng theo tháng" });
+  const periodValue = async (label: string) => {
+    const row = table.getByRole("row").filter({ has: page.getByRole("cell", { name: label, exact: true }) });
+    const text = await row.getByRole("cell").last().innerText();
+    return Number(text.replaceAll(".", "").replace(",", ".").replace("%", ""));
+  };
+  await page.getByRole("combobox", { name: "Từ tháng:", exact: true }).selectOption({ label: "03/2026" });
+  await page.getByRole("combobox", { name: "Đến tháng:", exact: true }).selectOption({ label: "05/2026" });
+  await expect(table.getByRole("columnheader")).toHaveText(["Chỉ tiêu", "03/2026", "04/2026", "05/2026", "Cả kỳ"]);
+
+  let storeRevenue = 0;
+  let storeBills = 0;
+  for (const id of ["ch01", "ch02", "ch03", "ch04", "ch05"]) {
+    await store.selectOption(id);
+    storeRevenue += await periodValue("Doanh thu thuần");
+    storeBills += await periodValue("Số bill");
+  }
+  await store.selectOption("all");
+  const chainRevenue = await periodValue("Doanh thu thuần");
+  const chainBills = await periodValue("Số bill");
+  const chainTraffic = await periodValue("Footfall");
+  expect(chainRevenue).toBeCloseTo(storeRevenue, 0);
+  expect(chainBills).toBe(storeBills);
+  expect(await periodValue("Tỷ lệ chuyển đổi")).toBeCloseTo(chainBills / chainTraffic * 100, 1);
+  expect(Math.abs(await periodValue("Giá trị bill TB (nghìn đ)") - chainRevenue * 1000 / chainBills)).toBeLessThan(0.1);
+});
+
 test("sidebar persists collapsed preference; mobile drawer traps focus and closes with Escape", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");

@@ -3,6 +3,7 @@ using Finance.Domain.Exceptions;
 using Finance.Domain.Reconciliation;
 using Finance.Domain.Ledger;
 using Finance.Domain.Classification;
+using Finance.Domain.Planning;
 using Microsoft.EntityFrameworkCore;
 using Finance.Application.Security;
 using Finance.Infrastructure.Extensions;
@@ -24,11 +25,18 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
     public DbSet<ClosedPeriod> ClosedPeriods => Set<ClosedPeriod>();
     public DbSet<ClassificationMapping> ClassificationMappings => Set<ClassificationMapping>();
     public DbSet<ClassifiedTransaction> ClassifiedTransactions => Set<ClassifiedTransaction>();
+    public DbSet<PlanningSheet> PlanningSheets => Set<PlanningSheet>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         FinanceExtensionService.ConfigureModel(modelBuilder);
         FinanceExtensionService.ConfigureScope(modelBuilder, this);
+        modelBuilder.Entity<PlanningSheet>(entity =>
+        {
+            entity.HasKey(sheet => new { sheet.ShopCode, sheet.Currency, sheet.SheetKey });
+            entity.Property(sheet => sheet.Version).IsConcurrencyToken();
+            entity.HasQueryFilter(sheet => AllowedShops.Contains(sheet.ShopCode));
+        });
         modelBuilder.Entity<ImportBatch>(entity =>
         {
             entity.HasKey(batch => batch.Id);

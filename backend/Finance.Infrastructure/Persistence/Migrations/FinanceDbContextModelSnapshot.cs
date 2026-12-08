@@ -419,6 +419,19 @@ namespace Finance.Infrastructure.Persistence.Migrations
                     b.ToTable("FinanceDocumentRevision");
                 });
 
+            modelBuilder.Entity("Finance.Domain.Planning.PlanningSheet", b =>
+                {
+                    b.Property<string>("ShopCode").HasColumnType("TEXT");
+                    b.Property<string>("Currency").HasColumnType("TEXT");
+                    b.Property<string>("SheetKey").HasColumnType("TEXT");
+                    b.Property<string>("Payload").IsRequired().HasColumnType("TEXT");
+                    b.Property<DateTimeOffset>("UpdatedAt").HasColumnType("TEXT");
+                    b.Property<string>("UpdatedBy").IsRequired().HasColumnType("TEXT");
+                    b.Property<int>("Version").IsConcurrencyToken().HasColumnType("INTEGER");
+                    b.HasKey("ShopCode", "Currency", "SheetKey");
+                    b.ToTable("PlanningSheets");
+                });
+
             modelBuilder.Entity("Finance.Domain.Extensions.FinanceExtensionAudit", b =>
                 {
                     b.Property<Guid>("Id")

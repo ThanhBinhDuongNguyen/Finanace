@@ -26,3 +26,4 @@ Thumbs.db
 frontend/playwright-report/
 frontend/test-results/
 *.tsbuildinfo
+/.test-data/
