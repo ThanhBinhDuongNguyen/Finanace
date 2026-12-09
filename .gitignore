@@ -16,6 +16,7 @@ Thumbs.db
 .vscode/
 
 # .NET build output
+**/.data/
 **/bin/
 **/obj/
 **/*.db

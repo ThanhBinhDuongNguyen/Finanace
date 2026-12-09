@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +21,7 @@ public sealed class FinanceFactory : WebApplicationFactory<Program>
         services.RemoveAll<DbContextOptions<FinanceDbContext>>();
         services.RemoveAll<FinanceDbContext>();
         services.AddDbContext<FinanceDbContext>(options => options.UseSqlite($"Data Source={database}"));
+        services.AddDataProtection().UseEphemeralDataProtectionProvider();
     });
 }
 

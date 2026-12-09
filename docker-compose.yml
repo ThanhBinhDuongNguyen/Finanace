@@ -35,6 +35,7 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__FinanceDb: Data Source=/app/data/finance.db
+      DataProtection__Path: /app/data/keys
     ports:
       - "127.0.0.1:5116:8080"
     volumes:

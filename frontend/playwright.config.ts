@@ -3,7 +3,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const database = join(mkdtempSync(join(tmpdir(), "finance-browser-")), "finance.db");
+const testDataDirectory = mkdtempSync(join(tmpdir(), "finance-browser-"));
+const database = join(testDataDirectory, "finance.db");
+const apiPort = process.env.FINANCE_TEST_API_PORT || "55082";
+const frontendPort = process.env.FINANCE_TEST_PORT || "53100";
+const apiUrl = `http://127.0.0.1:${apiPort}`;
+const external = process.env.FINANCE_TEST_URL;
+const frontendUrl = external || `http://127.0.0.1:${frontendPort}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -12,22 +18,22 @@ export default defineConfig({
   retries: 0,
   timeout: 90_000,
   expect: { timeout: 15_000 },
-  use: { baseURL: "http://127.0.0.1:3100", trace: "retain-on-failure", screenshot: "only-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: [
+  use: { baseURL: frontendUrl, trace: "retain-on-failure", screenshot: "only-on-failure" },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chrome" } }],
+  webServer: external ? undefined : [
     {
-      command: `dotnet run --no-build --no-launch-profile --project ../backend/Finance.Api --urls http://127.0.0.1:5082 --ConnectionStrings:FinanceDb="Data Source=${database}"`,
-      url: "http://127.0.0.1:5082/swagger/index.html",
+      command: `dotnet run --no-build --no-launch-profile --project ../backend/Finance.Api --urls ${apiUrl} --ConnectionStrings:FinanceDb="Data Source=${database}"`,
+      url: `${apiUrl}/swagger/index.html`,
       reuseExistingServer: false,
       timeout: 90_000,
-      env: { ASPNETCORE_ENVIRONMENT: "Development" },
+      env: { ASPNETCORE_ENVIRONMENT: "Development", DataProtection__Path: join(testDataDirectory, "keys") },
     },
     {
-      command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
-      url: "http://127.0.0.1:3100/van-hanh-finance",
+      command: `node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${frontendPort}`,
+      url: `${frontendUrl}/van-hanh-finance`,
       reuseExistingServer: false,
       timeout: 120_000,
-      env: { FINANCE_API_ORIGIN: "http://127.0.0.1:5082" },
+      env: { FINANCE_API_ORIGIN: apiUrl },
     },
   ],
 });
