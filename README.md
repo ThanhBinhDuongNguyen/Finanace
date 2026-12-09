@@ -1,3 +1,7 @@
+## Chay local voi du lieu demo
+
+Xem [LOCAL-DEMO.md](LOCAL-DEMO.md). Chay `START-LOCAL.cmd` de mo FE/BE voi dung cong va nap demo mot lan.
+
 # Nexus Finance
 
 Prototype Finance & Control cho báo cáo quản trị chuỗi bán lẻ, đối soát đơn,
@@ -16,10 +20,10 @@ Mở `http://localhost:3000`.
 ## Chạy backend
 
 ```powershell
-dotnet run --project backend/Finance.Api --urls http://127.0.0.1:5080
+dotnet run --project backend/Finance.Api --urls http://127.0.0.1:5082
 ```
 
-Swagger chạy tại `http://127.0.0.1:5080/swagger`.
+Swagger chạy tại `http://127.0.0.1:5082/swagger`.
 SQLite được tạo tự động tại `backend/Finance.Api/finance.db`, nâng cấp schema bằng EF Core Migrations và không được commit.
 
 ## Chạy bằng container
@@ -33,7 +37,7 @@ Vòng đầu đã có `POST`/`GET /api/finance/import-batches`: lưu batch impor
 `/api/finance/exceptions` quản lý ngoại lệ theo chuỗi `Open → PendingApproval → Closed`; đóng và mở lại đều cần evidence. `/api/finance/ledger` post journal cân Nợ/Có, khóa kỳ và tạo reversal. `/api/finance/classification` quản lý mapping phiên bản và đưa dòng chưa mapping vào exception.
 
 Khi nối UI, Axios được tập trung tại `frontend/src/services`; component không gọi HTTP trực tiếp.
-Thiết lập `frontend/.env.local` từ `.env.example`: `FINANCE_API_ORIGIN=http://127.0.0.1:5080`.
+Thiết lập `frontend/.env.local` từ `.env.example`: `FINANCE_API_ORIGIN=http://127.0.0.1:5082`.
 Axios gọi cùng origin `/api`, Next proxy đến backend để session cookie không bị khác host.
 Dev dùng `.next-dev`, production dùng `.next`; có thể build khi dev chạy mà không ghi đè chunk.
 
