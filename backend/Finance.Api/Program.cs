@@ -69,6 +69,8 @@ app.MapControllers();
 app.MapGet("/health", async (FinanceDbContext db, CancellationToken ct) =>
     await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503))
     .AllowAnonymous();
+if (app.Environment.IsDevelopment() && builder.Configuration.GetValue<bool>("DemoData:Enabled"))
+    using (var demoScope = app.Services.CreateScope()) await UiDemoSeed.InitializeAsync(demoScope.ServiceProvider.GetRequiredService<FinanceDbContext>());
 app.Run();
 
 public partial class Program { }
