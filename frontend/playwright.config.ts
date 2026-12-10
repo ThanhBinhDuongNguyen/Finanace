@@ -19,14 +19,18 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 15_000 },
   use: { baseURL: frontendUrl, trace: "retain-on-failure", screenshot: "only-on-failure" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: "chrome" } }],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"], channel: process.env.FINANCE_TEST_BROWSER_CHANNEL || "chromium" } }],
   webServer: external ? undefined : [
     {
-      command: `dotnet run --no-build --no-launch-profile --project ../backend/Finance.Api --urls ${apiUrl} --ConnectionStrings:FinanceDb="Data Source=${database}"`,
-      url: `${apiUrl}/swagger/index.html`,
+      command: `dotnet "../backend/Finance.Api/bin/Debug/net10.0/Finance.Api.dll" --urls ${apiUrl}`,
+      url: `${apiUrl}/health`,
       reuseExistingServer: false,
       timeout: 90_000,
-      env: { ASPNETCORE_ENVIRONMENT: "Development", DataProtection__Path: join(testDataDirectory, "keys") },
+      env: {
+        ASPNETCORE_ENVIRONMENT: "Development",
+        ConnectionStrings__FinanceDb: `Data Source=${database}`,
+        DataProtection__Path: join(testDataDirectory, "keys"),
+      },
     },
     {
       command: `node node_modules/next/dist/bin/next dev --hostname 127.0.0.1 --port ${frontendPort}`,
