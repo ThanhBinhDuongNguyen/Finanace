@@ -19,6 +19,7 @@ import { ControlsPanel } from "./ControlsPanel";
 import { PlanningPanel } from "./PlanningPanel";
 import { DataDetail } from "../../../components/ui/DataDetail";
 import { MetricCard } from "../../../components/ui/MetricCard";
+import { AppIcon } from "../../../components/ui/AppIcon";
 
 const control = "finance-control";
 const button = "finance-button";
@@ -58,6 +59,7 @@ export function FinanceOperations() {
   const [shop, setShop] = useState("");
   const [currency, setCurrency] = useState("VND");
   const [period, setPeriod] = useState("");
+  const [sessionExpanded, setSessionExpanded] = useState(false);
   const [csv, setCsv] = useState("");
   const [previewPayload, setPreviewPayload] = useState<ImportBatchInput>();
   const [message, setMessage] = useState("");
@@ -110,7 +112,36 @@ export function FinanceOperations() {
   };
 
   return <WorkspaceContext.Provider value={activeSection.id}><div className="space-y-5 finance-operations">
-    <Card title="Phiên làm việc"><div className="flex flex-wrap items-end gap-4"><p className="self-center text-sm"><strong>{actor}</strong> · {roles.join(", ")}</p><label className="text-sm">Shop<select aria-label="Shop làm việc" className={control} value={shopCode} onChange={(event) => { setShop(event.target.value); setPreviewPayload(undefined); preview.reset(); }}>{session.shops.map((value) => <option key={value}>{value}</option>)}</select></label><label className="text-sm">Đồng tiền<input className={control} value={currency} onChange={(event) => { setCurrency(event.target.value.toUpperCase()); setPreviewPayload(undefined); preview.reset(); }} maxLength={3} /></label><label className="text-sm">Kỳ báo cáo<input aria-label="Kỳ báo cáo" type="month" value={period} onChange={(event) => { setPeriod(event.target.value); setPreviewPayload(undefined); preview.reset(); }} className={control} /></label><button type="button" className={button} disabled={data.logout.isPending || pending} onClick={() => data.logout.mutate()}>Đăng xuất</button></div></Card>
+    <section className="finance-panel finance-session" aria-labelledby="finance-session-title">
+      <h2 id="finance-session-title" className="finance-session-title text-base font-semibold text-slate-900">
+        <span className="finance-session-desktop-title">Phiên làm việc</span>
+        <button type="button" className="finance-session-toggle" aria-label="Phiên làm việc" aria-describedby="finance-session-summary" aria-controls="finance-session-controls" aria-expanded={sessionExpanded} onClick={() => setSessionExpanded(expanded => !expanded)}>
+          <span>
+            Phiên làm việc
+            <span id="finance-session-summary" className="finance-session-summary">{[shopCode, currency, period ? period.split("-").reverse().join("/") : "Chưa chọn kỳ"].filter(Boolean).join(" · ")}</span>
+          </span>
+          <AppIcon name="chevron" />
+        </button>
+      </h2>
+      <div id="finance-session-controls" className={`finance-session-controls flex flex-wrap items-end gap-4${sessionExpanded ? " is-expanded" : ""}`}>
+        <p className="finance-session-identity self-center text-sm"><strong>{actor}</strong> · {roles.join(", ")}</p>
+        <label className="text-sm">
+          Shop
+          <select aria-label="Shop làm việc" className={control} value={shopCode} onChange={(event) => { setShop(event.target.value); setPreviewPayload(undefined); preview.reset(); }}>
+            {session.shops.map((value) => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        <label className="text-sm">
+          Đồng tiền
+          <input className={control} value={currency} onChange={(event) => { setCurrency(event.target.value.toUpperCase()); setPreviewPayload(undefined); preview.reset(); }} maxLength={3} />
+        </label>
+        <label className="finance-session-period text-sm">
+          Kỳ báo cáo
+          <input aria-label="Kỳ báo cáo" type="month" value={period} onChange={(event) => { setPeriod(event.target.value); setPreviewPayload(undefined); preview.reset(); }} className={control} />
+        </label>
+        <button type="button" className={button} disabled={data.logout.isPending || pending} onClick={() => data.logout.mutate(undefined, { onSuccess: () => setSessionExpanded(false) })}>Đăng xuất</button>
+      </div>
+    </section>
     {errors && <p role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">{errors}</p>}
     {message && <p role="status" className="rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{message}</p>}
     {queryErrors.length > 0 && <p role="alert" className="rounded bg-amber-50 p-3 text-sm text-amber-800">Không tải được một số dữ liệu: {apiError(queryErrors[0].error)} <button type="button" onClick={() => queryErrors.forEach((query) => void query.refetch())} className="underline">Thử lại</button></p>}

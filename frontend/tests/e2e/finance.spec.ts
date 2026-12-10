@@ -203,3 +203,40 @@ test("browser: versioned mapping, classification and exception checker approval"
   expect((await approved).ok()).toBeTruthy();
   await expect(exceptionDetails.locator("summary")).toContainText("Closed");
 });
+
+test("mobile session settings collapse while retaining the working scope", async ({ page }) => {
+  await page.goto("/van-hanh-finance");
+  await login(page, "maker");
+
+  const session = page.getByRole("region", { name: "Phiên làm việc", exact: true });
+  const toggle = session.getByRole("button", { name: "Phiên làm việc", exact: true });
+  const reportMonth = session.getByLabel("Kỳ báo cáo", { exact: true });
+  const shop = session.getByLabel("Shop làm việc", { exact: true });
+  const currency = session.getByLabel("Đồng tiền", { exact: true });
+  const activeShop = await shop.inputValue();
+  await expect(reportMonth).toBeVisible();
+  await expect(toggle).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(toggle).toContainText(activeShop);
+  await expect(reportMonth).toBeHidden();
+  await expect(page.getByRole("tab", { name: "Nhập dữ liệu", exact: true })).toBeVisible();
+  await toggle.focus();
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await reportMonth.fill("2026-12");
+  await currency.fill("USD");
+  await toggle.click();
+  await expect(reportMonth).toBeHidden();
+  await expect(toggle).toContainText(`${activeShop} · USD · 12/2026`);
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await toggle.click();
+  await expect(reportMonth).toHaveValue("2026-12");
+  await expect(currency).toHaveValue("USD");
+  expect((await reportMonth.boundingBox())?.width).toBeGreaterThan(180);
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth);
+  expect(fits).toBe(true);
+  await logout(page);
+});
