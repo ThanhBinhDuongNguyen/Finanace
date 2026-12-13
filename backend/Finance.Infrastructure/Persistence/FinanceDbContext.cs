@@ -123,6 +123,7 @@ public sealed class FinanceDbContext(DbContextOptions<FinanceDbContext> options,
         modelBuilder.Entity<JournalEntry>().Property(value => value.Status).IsConcurrencyToken();
         modelBuilder.Entity<FinanceException>().Property(value => value.Status).IsConcurrencyToken();
         modelBuilder.Entity<ReconciliationCase>().Property(value => value.Status).IsConcurrencyToken();
+        modelBuilder.Entity<ReconciliationCase>().Property(value => value.Version).HasDefaultValue(1).IsConcurrencyToken();
         modelBuilder.Entity<ReconciliationCase>().HasMany(v => v.StatementAllocations).WithOne().HasForeignKey(v => v.ReconciliationCaseId);
         modelBuilder.Entity<ReconciliationCase>().HasMany(v => v.BankAllocations).WithOne().HasForeignKey(v => v.ReconciliationCaseId);
         modelBuilder.Entity<StatementAllocation>().Property(v => v.Id).ValueGeneratedNever();

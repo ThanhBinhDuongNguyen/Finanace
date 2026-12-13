@@ -1,11 +1,16 @@
 "use client";
 
+import { m } from "motion/react";
 import Link from "next/link";
 import { trapDialogFocus } from "../../lib/dialog-focus";
 import { usePathname, useSearchParams } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { financeNavigation } from "../../routes/navigation";
 import { AppIcon, type IconName } from "../ui/AppIcon";
+
+import { authService } from "../../services/finance/auth.service";
+import { apiError } from "../../services/http";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 const icons: IconName[] = ["overview", "profit", "balance", "cash", "health", "channel", "store", "tracking", "inventory", "customers", "operations"];
 const operationLinks = [
@@ -19,11 +24,21 @@ function getCollapsed() { try { return localStorage.getItem(storageKey) === "tru
 function toggleSidebar() { try { localStorage.setItem(storageKey, String(!getCollapsed())); } catch { /* Private browsing can disable persistent preferences. */ } window.dispatchEvent(new Event("finance-sidebar")); }
 
 export function FinanceShell({ children }: { children: ReactNode }) {
+  const cache = useQueryClient();
+  const session = useQuery({ queryKey: ["session"], queryFn: authService.me, retry: false });
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  async function logout() {
+    setLoggingOut(true); setLogoutError("");
+    try { await authService.logout(); cache.clear(); window.location.reload(); }
+    catch (error) { setLogoutError(apiError(error)); setLoggingOut(false); }
+  }
   const pathname = usePathname();
   const search = useSearchParams();
   const collapsed = useSyncExternalStore(subscribe, getCollapsed, () => false);
   const drawer = useRef<HTMLDialogElement>(null);
   const operationPage = pathname === "/van-hanh-finance";
+  const liveReportPage = ["/", "/lai-lo", "/can-doi-ke-toan", "/luu-chuyen-tien", "/suc-khoe-tai-chinh", "/kenh-ban", "/cua-hang", "/theo-doi-cua-hang", "/nhom-hang-ton-kho", "/khach-hang"].includes(pathname || "");
   const selectedSection = search?.get("section") ?? "imports";
   const current = financeNavigation.find(item => item.href === pathname) ?? financeNavigation[0];
   useEffect(() => { drawer.current?.close(); }, [pathname, selectedSection]);
@@ -45,18 +60,19 @@ export function FinanceShell({ children }: { children: ReactNode }) {
   return <div className={`finance-shell ${collapsed ? "is-collapsed" : ""}`}>
     <a href="#main-content" className="skip-link">Đến nội dung chính</a>
     <aside className="finance-sidebar">
-      <Link href="/" className="finance-brand" aria-label="Nexus Finance — Tổng quan"><span className="nexus-brand-mark">N</span><span className={collapsed ? "sr-only" : "finance-brand-text"}>NexusOMS<small>Tài chính</small></span></Link>
+      <Link href="/" className="finance-brand" aria-label="Nexus Finance — Tổng quan"><span className="nexus-brand-mark"><AppIcon name="overview" width="22" height="22" /></span><span className={collapsed ? "sr-only" : "finance-brand-text"}>NexusOMS<small>Tài chính</small></span></Link>
       <div className="finance-sidebar-scroll">{navigation()}</div>
       <div className="finance-sidebar-footer"><button type="button" onClick={toggleSidebar} aria-label={collapsed ? "Mở sidebar" : "Thu gọn sidebar"} aria-expanded={!collapsed} className="finance-collapse-button"><AppIcon name="chevron" className={collapsed ? "rotate-180" : ""} /><span className={collapsed ? "sr-only" : ""}>Thu gọn menu</span></button></div>
     </aside>
     <div className="finance-main-column">
       <header className="finance-topbar">
-        <div className="flex min-w-0 items-center gap-3"><button type="button" className="finance-mobile-menu" aria-label="Mở menu điều hướng" onClick={() => drawer.current?.showModal()}><AppIcon name="menu" /></button><p className="truncate text-sm text-slate-500">Không gian làm việc <span className="mx-2 text-slate-300">/</span><span className="font-medium text-slate-700">{operationPage ? "Vận hành" : "Báo cáo"}</span></p></div>
-        <Link className="finance-topbar-action" href={operationPage ? "/" : "/van-hanh-finance"}>{operationPage ? "Xem tổng quan" : "Vận hành Finance"}<AppIcon name="arrow" width="16" height="16" /></Link>
+        <div className="flex min-w-0 items-center gap-3"><button type="button" className="finance-mobile-menu" aria-label="Mở menu điều hướng" onClick={() => drawer.current?.showModal()}><AppIcon name="menu" /></button><div className="oms-shell-heading"><strong>Tài chính</strong><span>{operationPage ? "Chứng từ, đối soát và kiểm soát" : "Báo cáo và phân tích kết quả kinh doanh"}</span></div></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><span className="text-sm text-slate-500">{session.data?.username}</span><button type="button" className="finance-button-secondary" disabled={loggingOut} onClick={logout}>{loggingOut ? "Đang đăng xuất…" : "Đăng xuất"}</button><Link className="finance-topbar-action" href={operationPage ? "/" : "/van-hanh-finance"}>{operationPage ? "Xem tổng quan" : "Vận hành Finance"}<AppIcon name="arrow" width="16" height="16" /></Link></div>
       </header>
       <main id="main-content" tabIndex={-1} className="finance-main-content">
-        <div className="finance-page-heading"><div><p className="finance-eyebrow">{operationPage ? "Nghiệp vụ và kiểm soát" : "Phân tích tài chính"}</p><h1>{current.title}</h1><p className="finance-page-description">{operationPage ? "Xử lý chứng từ, đối soát và phê duyệt theo quyền được cấp." : "Theo dõi kết quả và các chỉ số quản trị chuỗi bán lẻ."}</p></div><div className="finance-page-context">{operationPage ? <span className="finance-status" data-tone="info">Dữ liệu từ hệ thống</span> : <><span className="finance-status" data-tone="warning">Báo cáo minh họa</span><span className="text-xs text-slate-500">Năm 2026 · Triệu đồng</span></>}</div></div>
-        {children}
+        <div className="finance-page-heading"><div><p className="finance-eyebrow">{operationPage ? "Nghiệp vụ và kiểm soát" : "Phân tích tài chính"}</p><h1>{current.title}</h1><p className="finance-page-description">{operationPage ? "Xử lý chứng từ, đối soát và phê duyệt theo quyền được cấp." : "Theo dõi kết quả và các chỉ số quản trị chuỗi bán lẻ."}</p></div><div className="finance-page-context">{(operationPage || liveReportPage || pathname === "/") ? <span className="finance-status" data-tone="info">Dữ liệu từ hệ thống</span> : <><span className="finance-status" data-tone="warning">Báo cáo minh họa</span><span className="text-xs text-slate-500">Năm 2026 · Triệu đồng</span></>}</div></div>
+        {logoutError && <p role="alert" className="finance-alert" data-tone="danger">{logoutError}</p>}
+        <m.div key={pathname} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }}>{children}</m.div>
         <footer className="finance-page-footer">Nexus Finance<span>{operationPage ? "Quyền thao tác được kiểm tra tại hệ thống." : "Các chỉ số vận hành API được ghi nguồn riêng tại từng khu vực."}</span></footer>
       </main>
     </div>

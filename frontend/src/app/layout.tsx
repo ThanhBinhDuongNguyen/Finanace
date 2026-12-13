@@ -1,3 +1,5 @@
+﻿import AccessShell from "../access/AccessShell";
+import LocalAuthGate from "../LocalAuthGate";
 import type { Metadata } from "next";
 import { StoreProvider } from "../stores/StoreProvider";
 import { Suspense } from "react";
@@ -13,7 +15,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="vi">
       <body>
-        <StoreProvider><Suspense fallback={<div className="mx-auto max-w-screen-xl p-8" role="status" aria-label="Đang tải trang"><div className="finance-skeleton mb-6 h-10 w-64" /><div className="finance-skeleton h-80 w-full" /><span className="sr-only">Đang tải trang…</span></div>}>{children}</Suspense></StoreProvider>
+        <AccessShell><LocalAuthGate><StoreProvider><Suspense fallback={<div className="mx-auto max-w-screen-xl p-8" role="status" aria-label="Đang tải trang"><div className="finance-skeleton mb-6 h-10 w-64" /><div className="finance-skeleton h-80 w-full" /><span className="sr-only">Đang tải trang…</span></div>}>{children}</Suspense></StoreProvider></LocalAuthGate></AccessShell>
       </body>
     </html>
   );

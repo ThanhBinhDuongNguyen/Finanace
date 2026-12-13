@@ -26,10 +26,13 @@ public sealed class ReconciliationController(ReconciliationService service, IRec
         catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
     }
 
+    [HttpPut("cases/{id:guid}")]
+    public async Task<ActionResult<ReconciliationResult>> UpdateCase(Guid id,CreateReconciliationCommand command,CancellationToken ct)=>Ok(await service.UpdateCaseAsync(id,command,ct));
+
     [HttpPost("cases/{id:guid}/confirm")]
-    public async Task<ActionResult<ReconciliationResult>> Confirm(Guid id, [FromBody] string reviewer, CancellationToken cancellationToken)
+    public async Task<ActionResult<ReconciliationResult>> Confirm(Guid id, [FromBody] string reviewer, [FromQuery] int expectedVersion, CancellationToken cancellationToken)
     {
-        try { return Ok(await service.ConfirmAsync(id, reviewer, cancellationToken)); }
+        try { return Ok(await service.ConfirmAsync(id, reviewer, cancellationToken, expectedVersion)); }
         catch (ArgumentException exception) { return BadRequest(new { message = exception.Message }); }
     }
 

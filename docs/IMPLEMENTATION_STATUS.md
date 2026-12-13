@@ -25,7 +25,7 @@ Updated 2026-11-25. Baseline: Finance workbook sheets MoSCoW build, BR FIN, Hand
 - Legal invoice issuance, statutory fields/timing, signing/provider integration and retention policy require a confirmed provider and legal validation. Document verification currently confirms evidence review only.
 - H02 and H07–H13 have local finance models and related controls, but live OMS/WMS/Procurement transport, schema/envelope/retry interoperability and real-shop UAT are not accepted by local tests.
 - Source switching preserves local IDs and an open-work/mapping manifest. Live connector checkpoint handover, historical alias transformation and external writer shutdown require connector-specific acceptance.
-- The original overview/P&L/balance-sheet/cash-flow/channel/store/customer charts continue to show labelled illustrative datasets. The new ledger report uses API data. Complete statutory statements and all retail dimensions need approved account mappings, opening balances and operational source coverage.
+- P&L, cash flow, trial-balance movements and journal quality now use the scoped management-report API. Retail/channel/store/customer/inventory charts remain labelled illustrative. Complete statutory statements require approved account mappings, confirmed opening balances and operational source coverage.
 - Reconciliation API supports multiple bank allocations; the first UI uses one selected bank transaction. Allocation evidence is user-supplied and independently reviewed, not automatically validated against external platforms.
 - DoA has configurable role/operation monetary limits and a payout-account proposal/review workflow. The approved company policy, currency-specific limits, permission administration, splitting-detection policy and actual independent bank/channel validation still require business signoff and further acceptance.
 - Core API activities and extension actions are recorded, but a tamper-resistant external audit archive and retention administration are not implemented.
@@ -51,3 +51,19 @@ Do not infer full UAT acceptance from build, lint or happy-path browser tests. T
 - Browser regression: 4/4 Chromium tests passed on 2026-11-25: real login/import/commit/order/statement/bank approval, journal balancing and monthly lock, classification/external waiting/exception approval, and payout-account approval. Results must be regenerated after UI changes.
 - Migrations preserve developer database files; the tests use their own temporary databases. No deletion or reset of the developer database was needed for this implementation.
 - `.db-wal` and `.db-shm` sidecars were removed from the Git index; existing local files were not deleted by that operation.
+
+## Kiểm chứng local ngày 12/12/2026
+
+- Backend: 23 test pass; frontend: lint/build và 3 test CSV pass.
+- Tổng quan có báo cáo sổ quản trị dùng API: chọn shop, tháng, tiền tệ; xuất journal đúng bộ lọc. Kỳ không có journal hiển thị thiếu nguồn.
+- Các biểu đồ bán lẻ chưa có nguồn kế toán tương ứng vẫn là minh họa, được ghi nhãn và thu gọn riêng; không suy thành báo cáo tài chính đã xác nhận.
+- Browser xác nhận CSV đúng kỳ/tiền tệ, missing journal không hiển thị như báo cáo hoàn chỉnh, mất cookie quay lại login chung. Có nút đăng xuất trên shell; bỏ form login thứ hai trong màn nghiệp vụ.
+- Responsive/motion được kiểm tra chung với Growth tại 360, 390, 768, 1024, 1440px. Báo cáo chi tiết nằm trong artifacts/growth-finance-20261211 ở workspace.
+- Test nhanh: chạy START-LOCAL.cmd; maker / FinanceDemo!2026. Vào Tổng quan, chọn tháng có journal và đối chiếu file xuất. Dùng checker/controller cho nghiệp vụ phê duyệt/khóa kỳ theo quyền hiện có.
+
+## Hoàn thiện báo cáo sổ ngày 12/12/2026
+
+- Bốn trang Lãi lỗ, Cân đối kế toán, Lưu chuyển tiền và Sức khỏe tài chính dùng `/api/finance/reports/management` và CSV cùng nguồn; lọc shop, năm, tiền tệ, có snapshot/version/unknownCount. Tháng thiếu journal giữ trống; tỷ lệ có mẫu số bằng 0 giữ thiếu.
+- Trang Cân đối hiện là phát sinh tài khoản, chưa có số dư đầu kỳ được xác nhận. Thu ngân hàng đã đối soát được trình bày riêng; chuyển nội bộ 111/112 không làm tăng dòng tiền thu/chi.
+- Truy ngược tháng sang journal giữ bộ lọc; đổi tab nghiệp vụ giữ kỳ đã chọn.
+- Kiểm chứng: 25 test backend, 3 test CSV frontend, lint/build pass; 5 nhóm kiểm tra browser pass, gồm 4 báo cáo tại 360/390/768/1024/1440px. Dữ liệu chạy thử nằm trên bản sao DB.

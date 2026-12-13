@@ -31,6 +31,19 @@ public sealed class ReconciliationService(IReconciliationRepository repository, 
 
     public async Task<ReconciliationResult> CreateCaseAsync(CreateReconciliationCommand command, CancellationToken cancellationToken)
     {
+        var draft=await PrepareCaseAsync(command,cancellationToken);
+        await repository.AddCaseAsync(draft,cancellationToken);return ToResult(draft);
+    }
+
+    public async Task<ReconciliationResult> UpdateCaseAsync(Guid id,CreateReconciliationCommand command,CancellationToken ct)
+    {
+        actor.RequireRole("Maker","Controller","Admin");
+        if(command.ExpectedVersion is null or <1)throw new ArgumentException("Cần phiên bản case đang chỉnh.");
+        var draft=await PrepareCaseAsync(command,ct);
+        return ToResult(await repository.UpdateCaseAsync(id,draft,command.ExpectedVersion.Value,ct));
+    }
+    private async Task<ReconciliationCase> PrepareCaseAsync(CreateReconciliationCommand command,CancellationToken cancellationToken)
+    {
         if (command.Tolerance < 0) throw new ArgumentException("Tolerance không được âm.");
         var payout = await repository.FindPayoutAsync(command.PayoutId, cancellationToken) ?? throw new ArgumentException("Không tìm thấy payout.");
         var bankTransaction = await repository.FindBankTransactionAsync(command.BankTransactionId, cancellationToken) ?? throw new ArgumentException("Không tìm thấy giao dịch ngân hàng.");
@@ -41,6 +54,7 @@ public sealed class ReconciliationService(IReconciliationRepository repository, 
         var tolerance = await repository.GetToleranceAsync(payout.Currency, payout.PayoutOn, cancellationToken);
         if (command.Tolerance != tolerance) throw new ArgumentException("Tolerance phải theo policy server đang hiệu lực.");
         var banks = command.Banks?.ToList() ?? [new BankAllocationInput(bankTransaction.Id, bankTransaction.Amount)];
+        if(banks.Count==0||banks.All(x=>x.BankTransactionId!=bankTransaction.Id))throw new ArgumentException("Cần ít nhất một bank allocation và giao dịch chính phải nằm trong phân bổ.");
         foreach (var allocation in banks)
         {
             var source = await repository.FindBankTransactionAsync(allocation.BankTransactionId, cancellationToken) ?? throw new ArgumentException("Không tìm thấy bank allocation.");
@@ -60,16 +74,16 @@ public sealed class ReconciliationService(IReconciliationRepository repository, 
             StatementAllocations = (command.Allocations ?? []).Select(a => new StatementAllocation { ImportLineId = a.ImportLineId, Amount = a.Amount, OrderLineId = a.OrderLineId }).ToList(),
             Status = Math.Abs(difference) <= tolerance ? ReconciliationStatus.Candidate : ReconciliationStatus.Disputed,
         };
-        await repository.AddCaseAsync(reconciliationCase, cancellationToken);
-        return ToResult(reconciliationCase);
+        return reconciliationCase;
     }
 
-    public async Task<ReconciliationResult> ConfirmAsync(Guid id, string reviewer, CancellationToken cancellationToken)
+    public async Task<ReconciliationResult> ConfirmAsync(Guid id, string reviewer, CancellationToken cancellationToken, int expectedVersion)
     {
         var reconciliationCase = await repository.FindCaseAsync(id, cancellationToken) ?? throw new ArgumentException("Không tìm thấy case đối soát.");
         actor.RequireRole("Checker");
         var payout = await repository.FindPayoutAsync(reconciliationCase.PayoutId, cancellationToken) ?? throw new ArgumentException("Không tìm thấy payout.");
         actor.RequireApproval(payout.Amount, "Reconciliation");
+        if(reconciliationCase.Version!=expectedVersion)throw new InvalidOperationException("Case đã đổi phiên bản; tải lại và kiểm tra phân bổ trước khi xác nhận.");
         var reviewedBy = actor.UserName;
         if (reconciliationCase.Status != ReconciliationStatus.Candidate) throw new ArgumentException("Chỉ case Candidate mới được xác nhận.");
         if (string.Equals(reconciliationCase.ProposedBy, reviewedBy, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("Người đề xuất không được tự xác nhận.");
@@ -77,11 +91,12 @@ public sealed class ReconciliationService(IReconciliationRepository repository, 
         if (reconciliationCase.StatementAllocations.Any(a => a.Amount > 0 && a.OrderLineId is null)) throw new ArgumentException("Dòng doanh thu chưa liên kết order line. Chưa đủ chứng từ để FullyMatched.");
         reconciliationCase.Status = ReconciliationStatus.FullyMatched;
         reconciliationCase.ReviewedBy = reviewedBy;
+        reconciliationCase.Version++;
         await repository.SaveAsync(cancellationToken);
         return ToResult(reconciliationCase);
     }
 
-    private static ReconciliationResult ToResult(ReconciliationCase value) => new(value.Id, value.Status.ToString(), value.Difference, value.Tolerance, value.ReviewedBy);
+    private static ReconciliationResult ToResult(ReconciliationCase value) => new(value.Id, value.Status.ToString(), value.Difference, value.Tolerance, value.ReviewedBy, value.Version);
     private static string Required(string value, string name) => string.IsNullOrWhiteSpace(value) ? throw new ArgumentException($"{name} là bắt buộc.") : value.Trim();
     private static decimal NonZero(decimal value) => value <= 0 ? throw new ArgumentException("Số tiền nhận phải lớn hơn 0.") : value;
 }

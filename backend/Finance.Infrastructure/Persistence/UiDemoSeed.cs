@@ -15,6 +15,7 @@ public static class UiDemoSeed
 {
     public static async Task InitializeAsync(FinanceDbContext db)
     {
+        await RetailDemoSeed.InitializeAsync(db);
         const string marker = "ui-demo-v1";
         const string shop = "TIKTOK-HCM";
         if (await db.Set<FinanceExtensionAudit>().IgnoreQueryFilters().AnyAsync(x => x.Actor == marker)) return;

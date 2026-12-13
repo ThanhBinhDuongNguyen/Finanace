@@ -24,19 +24,20 @@ public sealed class BankTransaction
 
 public sealed class ReconciliationCase
 {
-    public string Reason { get; init; } = "";
-    public List<StatementAllocation> StatementAllocations { get; init; } = [];
-    public List<BankAllocation> BankAllocations { get; init; } = [];
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid PayoutId { get; init; }
-    public Guid BankTransactionId { get; init; }
-    public decimal Difference { get; init; }
-    public decimal Tolerance { get; init; }
+    public int Version { get; set; } = 1;
+    public string Reason { get; set; } = "";
+    public List<StatementAllocation> StatementAllocations { get; set; } = [];
+    public List<BankAllocation> BankAllocations { get; set; } = [];
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid PayoutId { get; set; }
+    public Guid BankTransactionId { get; set; }
+    public decimal Difference { get; set; }
+    public decimal Tolerance { get; set; }
     public ReconciliationStatus Status { get; set; }
-    public string Evidence { get; init; } = string.Empty;
-    public string ProposedBy { get; init; } = string.Empty;
+    public string Evidence { get; set; } = string.Empty;
+    public string ProposedBy { get; set; } = string.Empty;
     public string? ReviewedBy { get; set; }
-    public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 public sealed class StatementAllocation

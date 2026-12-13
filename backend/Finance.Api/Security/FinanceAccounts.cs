@@ -19,7 +19,7 @@ public sealed class FinanceAccounts(IConfiguration configuration, IWebHostEnviro
     private static readonly PasswordHasher<FinanceUser> Hasher = new();
     private static readonly FinanceUser Dummy = CreateUser("unavailable", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
     private static readonly Lazy<FinanceUser[]> DemoUsers = new(() =>
-        new[] { "maker", "checker", "controller", "admin", "connector" }
+        new[] { "maker", "checker", "controller", "admin", "connector", "viewer" }
             .Select(name => CreateUser(name, "FinanceDemo!2026")).ToArray());
 
     public FinanceUser? Find(string? name)

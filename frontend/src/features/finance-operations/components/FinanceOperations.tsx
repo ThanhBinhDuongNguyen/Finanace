@@ -1,6 +1,7 @@
-"use client";
+﻿"use client";
+import {accessCan,accessCanWrite} from "../../../access/AccessShell";
 
-import { createContext, type FormEvent, type ReactNode, useContext, useState } from "react";
+import { createContext, type FormEvent, type ReactNode, useContext, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiError } from "../../../services/http";
@@ -9,7 +10,7 @@ import { reconciliationService } from "../../../services/finance/reconciliation.
 import { exceptionService } from "../../../services/finance/exception.service";
 import { ledgerService } from "../../../services/finance/ledger.service";
 import { classificationService } from "../../../services/finance/classification.service";
-import type { ExceptionAction, FinanceException, ImportBatchInput, ImportSourceType } from "../../../services/finance/types";
+import type { ExceptionAction, FinanceException, ReconciliationCase, ImportBatchInput, ImportSourceType } from "../../../services/finance/types";
 import { useFinanceOperations } from "../hooks/useFinanceOperations";
 import { parseStatementCsv } from "../utils/statementCsv";
 import { LedgerReportPanel } from "./LedgerReportPanel";
@@ -56,21 +57,23 @@ export function FinanceOperations() {
   const searchParams = useSearchParams();
   const activeSection = sections.find(section => section.id === searchParams?.get("section")) ?? sections[0];
   const data = useFinanceOperations();
-  const [shop, setShop] = useState("");
-  const [currency, setCurrency] = useState("VND");
-  const [period, setPeriod] = useState("");
+  const [shop, setShop] = useState(searchParams?.get("shop") || "");
+  const [currency, setCurrency] = useState(searchParams?.get("currency") || "VND");
+  const [period, setPeriod] = useState(searchParams?.get("period") || "");
   const [sessionExpanded, setSessionExpanded] = useState(false);
   const [csv, setCsv] = useState("");
   const [previewPayload, setPreviewPayload] = useState<ImportBatchInput>();
   const [message, setMessage] = useState("");
   const [localError, setLocalError] = useState("");
+  const [editingCase,setEditingCase]=useState<ReconciliationCase|null>(null);
+  const reconciliationForm=useRef<HTMLFormElement>(null);
   const [journalLineCount, setJournalLineCount] = useState(2);
   const preview = useMutation({ mutationFn: importService.preview, onSuccess: () => setMessage("Đã kiểm tra dữ liệu. Chưa ghi vào hệ thống; chọn Xác nhận nhập để commit.") });
   const session = data.session.data;
   const shopCode = shop || session?.shops[0] || "";
-  const orders = useQuery({ queryKey: ["finance", "orders", shopCode], queryFn: () => extensionService.orders(shopCode), enabled: !!session && !!shopCode });
+  const orders = useQuery({ queryKey: ["finance", "orders", shopCode], queryFn: () => extensionService.orders(shopCode), enabled: !!session && !!shopCode && accessCan("extensions") });
   const actor = session?.username ?? "";
-  const roles = session?.roles ?? [];
+  const roles = accessCanWrite()?(session?.roles ?? []):[];
   const permitted = (...allowed: string[]) => allowed.some((role) => roles.includes(role)) || (allowed.includes("Maker") && roles.includes("Admin"));
   const pending = data.action.isPending;
   const submit = (event: FormEvent<HTMLFormElement>, run: (form: FormData) => Promise<unknown>) => {
@@ -88,7 +91,7 @@ export function FinanceOperations() {
   const errors = localError || (preview.isError ? apiError(preview.error) : "");
 
   if (data.session.isLoading) return <div role="status" className="finance-panel space-y-4"><div className="h-5 w-44 animate-pulse rounded bg-slate-100" /><div className="h-10 max-w-lg animate-pulse rounded bg-slate-100" /><p className="text-sm text-slate-500">Đang kiểm tra phiên đăng nhập…</p></div>;
-  if (!session) return <div className="mx-auto grid max-w-4xl gap-8 py-6 lg:grid-cols-[1fr_1.1fr] lg:py-12"><div className="self-center"><p className="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-500">Không gian làm việc Finance</p><h2 className="text-3xl font-semibold leading-tight tracking-tight text-slate-900">Dữ liệu rõ ràng.<br />Quyết định có kiểm soát.</h2><p className="mt-4 max-w-sm text-sm leading-7 text-slate-600">Đăng nhập để truy cập nguồn dữ liệu và thực hiện nghiệp vụ theo quyền được giao.</p><ol className="mt-6 space-y-3 text-sm text-slate-600"><li>01 · Nhập và kiểm tra chứng từ nguồn</li><li>02 · Đối soát, xử lý chênh lệch</li><li>03 · Ghi sổ và phê duyệt độc lập</li></ol></div><Card title="Đăng nhập Finance"><form className="space-y-5" onSubmit={(event) => { event.preventDefault(); const form = new FormData(event.currentTarget); data.login.mutate({ username: text(form, "username"), password: text(form, "password") }); }}><Field label="Tên đăng nhập" name="username" /><Field label="Mật khẩu" name="password" type="password" /><button className={`${button} w-full`} disabled={data.login.isPending}>{data.login.isPending ? "Đang đăng nhập…" : "Đăng nhập"}</button>{data.login.isError && <p role="alert" className="finance-alert" data-tone="danger">{apiError(data.login.error)}</p>}<p className="border-t border-slate-100 pt-4 text-xs leading-6 text-slate-500">Danh tính và phạm vi cửa hàng được kiểm tra tại hệ thống. Người đề xuất và người duyệt thực hiện bằng hai tài khoản độc lập.</p></form></Card></div>;
+  if (!session) return <div className="finance-panel"><p role="alert">Không xác nhận được phiên đăng nhập. Vui lòng tải lại để kết nối lại.</p><button className={button} onClick={() => window.location.reload()}>Tải lại</button></div>;
 
   const allImports = data.imports.data ?? [];
   const allCases = data.cases.data ?? [];
@@ -157,14 +160,32 @@ export function FinanceOperations() {
     </Card>
 
     <Card section="reconciliation" title="Payout, giao dịch ngân hàng và đối soát">{permitted("Maker") && <div className="grid gap-5 xl:grid-cols-2"><form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => submit(event, (form) => reconciliationService.createPayout({ ...sourceScope(), externalId: text(form, "externalId"), amount: number(form, "amount"), payoutOn: text(form, "date") }))}><h3 className="font-medium sm:col-span-2">Thêm payout</h3><Field label="Mã payout nguồn" name="externalId" /><Field label="Số tiền payout" name="amount" type="number" min={0.01} step="0.01" /><Field label="Ngày payout" name="date" type="date" /><button className={`${button} self-end`} disabled={pending}>Lưu payout</button></form><form className="grid gap-3 sm:grid-cols-2" onSubmit={(event) => submit(event, (form) => reconciliationService.createBankTransaction({ ...sourceScope(), externalId: text(form, "externalId"), amount: number(form, "amount"), creditedOn: text(form, "date") }))}><h3 className="font-medium sm:col-span-2">Thêm giao dịch ngân hàng</h3><Field label="Mã giao dịch ngân hàng" name="externalId" /><Field label="Số tiền ghi có" name="amount" type="number" min={0.01} step="0.01" /><Field label="Ngày ngân hàng ghi có" name="date" type="date" /><button className={`${button} self-end`} disabled={pending}>Lưu bank transaction</button></form></div>}
-      {permitted("Maker") && <form className="mt-5 grid gap-3 rounded border bg-slate-50 p-4 sm:grid-cols-2" onSubmit={(event) => submit(event, (form) => reconciliationService.createCase({ payoutId: text(form, "payoutId"), bankTransactionId: text(form, "bankTransactionId"), tolerance: 0, evidence: text(form, "evidence"), proposedBy: actor, reason: text(form, "reason"), allocations: form.getAll("statementLine").map((id) => { const line = statementLines.find((item) => item.id === String(id)); if (!line) throw new Error("Không tìm thấy dòng statement."); return { importLineId: line.id, amount: line.amount, orderLineId: text(form, `order-${line.id}`) || undefined }; }) }))}>
-        <label className="text-sm">Payout<select aria-label="Payout" className={control} name="payoutId" required><option value="">Chọn payout</option>{data.payouts.data?.filter((item) => item.shopCode === shopCode && item.currency === currency).map((item) => <option key={item.id} value={item.id}>{item.externalId} · {money(item.amount)} {item.currency}</option>)}</select></label>
-        <label className="text-sm">Giao dịch ngân hàng<select aria-label="Giao dịch ngân hàng" className={control} name="bankTransactionId" required><option value="">Chọn bank transaction</option>{data.banks.data?.filter((item) => item.shopCode === shopCode && item.currency === currency).map((item) => <option key={item.id} value={item.id}>{item.externalId} · {money(item.amount)} {item.currency}</option>)}</select></label>
-        <Field label="Bằng chứng liên kết payout và bank" name="evidence" /><Field label="Lý do ghép chứng từ" name="reason" />
-        <fieldset className="rounded border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">Dòng statement phân bổ vào payout</legend>{!statementLines.length && <p className="text-sm text-slate-500">Chưa có dòng hợp lệ. Nhập statement trước khi đối soát hoàn tất.</p>}{statementLines.map((line) => <div className="my-2 grid gap-2 sm:grid-cols-2" key={line.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="statementLine" value={line.id} />{line.externalId} · {line.businessType} · {money(line.amount)}</label>{line.amount > 0 && <label className="text-sm">Dòng đơn cho {line.externalId}<select aria-label={`Dòng đơn cho ${line.externalId}`} name={`order-${line.id}`} className={control}><option value="">Chọn nguồn đơn</option>{orders.data?.filter((order) => order.currency === currency).map((order) => <option key={order.id} value={order.id}>{order.orderId}/{order.externalId} · {order.sku}</option>)}</select></label>}</div>)}</fieldset>
-        <button className={`${button} self-end`} disabled={pending}>Đề xuất đối soát</button><p className="text-xs text-slate-500 sm:col-span-2">Dung sai do chính sách phía hệ thống xác định. Tổng dòng statement phải bằng payout và khoản doanh thu cần liên kết dòng đơn để xác nhận.</p>
+      {permitted("Maker") && <form ref={reconciliationForm} key={editingCase ? `${editingCase.id}/${editingCase.version}` : "new"} className="mt-5 grid gap-3 rounded border bg-slate-50 p-4 sm:grid-cols-2" onSubmit={(event) => submit(event, async (form) => {
+        const payout = data.payouts.data?.find(item => item.id === (editingCase?.payoutId ?? text(form, "payoutId")));
+        if (!payout) throw new Error("Chọn payout hợp lệ.");
+        const banks = form.getAll("bankAllocation").map(id => ({ bankTransactionId: String(id), amount: number(form, `bank-amount-${id}`) }));
+        if (!banks.length) throw new Error("Chọn ít nhất một giao dịch ngân hàng và nhập số tiền phân bổ.");
+        const policies = await reconciliationService.policies();
+        const policy = policies.find(item => item.currency === payout.currency && item.effectiveFrom <= payout.payoutOn && item.effectiveTo >= payout.payoutOn);
+        const payload = { payoutId: payout.id, bankTransactionId: banks[0].bankTransactionId, banks, tolerance: policy?.amount ?? 0, evidence: text(form, "evidence"), proposedBy: actor, reason: text(form, "reason"), allocations: form.getAll("statementLine").map(id => {
+          const line = statementLines.find(item => item.id === String(id)); if (!line) throw new Error("Không tìm thấy dòng statement.");
+          return { importLineId: line.id, amount: number(form, `statement-amount-${id}`), orderLineId: text(form, `order-${line.id}`) || undefined };
+        }) };
+        const result=editingCase?await reconciliationService.updateCase(editingCase.id,{...payload,expectedVersion:editingCase.version}):await reconciliationService.createCase(payload);
+        setEditingCase(null);return result;
+      })}>
+        {editingCase&&<div className="sm:col-span-2 space-y-2 text-sm"><p>Chỉnh phân bổ case v{editingCase.version} · {editingCase.status}. Bản trước được giữ trong audit; chưa thay số đã xác nhận.</p><div className="flex flex-wrap gap-2"><button type="button" className="finance-button-secondary" disabled={pending} onClick={()=>setEditingCase(null)}>Hủy chỉnh sửa</button><button type="button" className="finance-button-secondary" disabled={pending} onClick={()=>void data.cases.refetch().then(result=>{const latest=result.data?.find(item=>item.id===editingCase.id);if(latest)setEditingCase(latest);})}>Tải lại case để chỉnh</button></div></div>}
+        <label className="text-sm">Payout<select aria-label="Payout" className={control} name="payoutId" required disabled={!!editingCase||pending} defaultValue={editingCase?.payoutId??""}><option value="">Chọn payout</option>{data.payouts.data?.filter((item) => item.shopCode === shopCode && item.currency === currency && (!allCases.some(c => c.payoutId === item.id) || editingCase?.payoutId===item.id)).map((item) => <option key={item.id} value={item.id}>{item.externalId} · {money(item.amount)} {item.currency}</option>)}</select></label>
+        <fieldset className="rounded border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">Giao dịch ngân hàng phân bổ</legend><p className="mb-3 text-xs text-slate-500">Có thể chọn nhiều giao dịch hoặc phân bổ một phần số tiền còn lại.</p>{data.banks.data?.filter(item => item.shopCode === shopCode && item.currency === currency).map(item => {
+          const reserved = allCases.filter(c=>c.id!==editingCase?.id).flatMap(c => c.bankAllocations ?? []).filter(a => a.bankTransactionId === item.id).reduce((sum, a) => sum + a.amount, 0);
+          const available = Math.max(0, item.amount - reserved);
+          return <div key={item.id} className="my-2 grid gap-2 sm:grid-cols-2"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="bankAllocation" value={item.id} defaultChecked={editingCase?.bankAllocations.some(a=>a.bankTransactionId===item.id)} disabled={pending || available <= 0}/>{item.externalId} · còn {money(available)} {item.currency}</label><label className="text-sm">Phân bổ {item.externalId}<input className={control} name={`bank-amount-${item.id}`} type="number" step="0.01" min="0.01" max={available} defaultValue={editingCase?.bankAllocations.find(a=>a.bankTransactionId===item.id)?.amount ?? (available || "")} disabled={pending || available <= 0}/></label></div>;
+        })}</fieldset>
+        <Field label="Bằng chứng liên kết payout và bank" name="evidence" value={editingCase?.evidence}/><Field label="Lý do ghép chứng từ" name="reason" value={editingCase?.reason}/>
+        <fieldset className="rounded border p-3 sm:col-span-2"><legend className="px-1 text-sm font-medium">Dòng statement phân bổ vào payout</legend>{!statementLines.length && <p className="text-sm text-slate-500">Chưa có dòng hợp lệ. Nhập statement trước khi đối soát hoàn tất.</p>}{statementLines.map((line) => <div className="my-2 grid gap-2 sm:grid-cols-2" key={line.id}><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="statementLine" value={line.id} defaultChecked={editingCase?.statementAllocations.some(a=>a.importLineId===line.id)}/>{line.externalId} · {line.businessType} · {money(line.amount)}</label><label className="text-sm">Số tiền phân bổ {line.externalId}<input className={control} name={`statement-amount-${line.id}`} type="number" step="0.01" defaultValue={editingCase?.statementAllocations.find(a=>a.importLineId===line.id)?.amount??line.amount} disabled={pending}/></label>{line.amount > 0 && <label className="text-sm">Dòng đơn cho {line.externalId}<select aria-label={`Dòng đơn cho ${line.externalId}`} name={`order-${line.id}`} defaultValue={editingCase?.statementAllocations.find(a=>a.importLineId===line.id)?.orderLineId??""} className={control}><option value="">Chọn nguồn đơn</option>{orders.data?.filter((order) => order.currency === currency).map((order) => <option key={order.id} value={order.id}>{order.orderId}/{order.externalId} · {order.sku}</option>)}</select></label>}</div>)}</fieldset>
+        <button className={`${button} self-end`} disabled={pending}>{editingCase?"Lưu lại phân bổ":"Đề xuất đối soát"}</button><p className="text-xs text-slate-500 sm:col-span-2">Dung sai do chính sách phía hệ thống xác định. Tổng dòng statement phải bằng payout và khoản doanh thu cần liên kết dòng đơn để xác nhận.</p>
       </form>}
-      <div className="mt-4 space-y-2">{!allCases.length && <p className="text-sm text-slate-500">Chưa có case đối soát.</p>}{allCases.map((item) => <details key={item.id} className="rounded border p-3 text-sm"><summary className="cursor-pointer">{item.status} · Chênh: {money(item.difference)} · Người đề xuất: {item.proposedBy}</summary><JsonDetail>{item}</JsonDetail>{item.status === "Candidate" && permitted("Checker") && <button type="button" disabled={pending || item.proposedBy === actor} className={`${button} mt-2`} onClick={() => data.action.mutate(() => reconciliationService.confirm(item.id, actor), { onError: (error) => setLocalError(apiError(error)) })}>Xác nhận đối soát</button>}</details>)}</div>
+      <div className="mt-4 space-y-2">{!allCases.length && <p className="text-sm text-slate-500">Chưa có case đối soát.</p>}{allCases.map((item) => <details key={item.id} className="rounded border p-3 text-sm"><summary className="cursor-pointer">{item.status} · Chênh: {money(item.difference)} · Người đề xuất: {item.proposedBy}</summary><JsonDetail>{item}</JsonDetail>{item.status!=="FullyMatched"&&permitted("Maker")&&<button type="button" disabled={pending} className={`${button} mt-2 mr-2`} onClick={()=>{setEditingCase(item);requestAnimationFrame(()=>reconciliationForm.current?.scrollIntoView({behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth",block:"start"}));}}>Chỉnh sửa phân bổ</button>}{item.status === "Candidate" && permitted("Checker") && <button type="button" disabled={pending || item.proposedBy === actor} className={`${button} mt-2`} onClick={() => data.action.mutate(() => reconciliationService.confirm(item.id, actor, item.version), { onError: (error) => setLocalError(apiError(error)) })}>Xác nhận đối soát</button>}</details>)}</div>
     </Card>
 
     <Card section="exceptions" title="Ngoại lệ, bằng chứng và phê duyệt">{permitted("Maker") && <details className="mb-4 rounded border p-3 text-sm"><summary className="cursor-pointer">Tạo hồ sơ ngoại lệ</summary><form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={(event) => submit(event, (form) => exceptionService.create({ referenceType: text(form, "referenceType"), referenceId: text(form, "referenceId"), shopCode, reasonCode: text(form, "reasonCode"), amount: text(form, "amount") ? number(form, "amount") : undefined, owner: text(form, "owner"), dueOn: text(form, "dueOn"), evidence: text(form, "evidence"), createdBy: actor }))}><Field label="Loại tham chiếu" name="referenceType" /><Field label="Mã tham chiếu" name="referenceId" /><Field label="Mã nguyên nhân" name="reasonCode" /><Field label="Số tiền ngoại lệ" name="amount" type="number" step="0.01" required={false} /><Field label="Người phụ trách" name="owner" /><Field label="Hạn xử lý" name="dueOn" type="date" /><Field label="Bằng chứng nguồn" name="evidence" /><button className={`${button} self-end`} disabled={pending}>Tạo ngoại lệ</button></form></details>}
@@ -183,9 +204,9 @@ export function FinanceOperations() {
       {permitted("Maker") && <form className="mt-4 grid gap-3 sm:grid-cols-2" onSubmit={(event) => submit(event, async (form) => { const result = await classificationService.classifyBatch(text(form, "batchId"), { effectiveOn: text(form, "effectiveOn"), actor }); return result; })}><label className="text-sm">Batch cần phân loại<select name="batchId" className={control} required><option value="">Chọn batch</option>{allImports.filter((batch) => batch.shopCode === shopCode).map((batch) => <option key={batch.id} value={batch.id}>{batch.period} · {batch.id}</option>)}</select></label><Field label="Ngày đối chiếu hiệu lực mapping" name="effectiveOn" type="date" /><button className={button} disabled={pending}>Phân loại / xử lý lại Unmapped</button></form>}
       <details className="mt-4 text-sm"><summary className="cursor-pointer">Kết quả phân loại ({data.classified.data?.length ?? 0})</summary><JsonDetail>{data.classified.data}</JsonDetail></details>
     </Card>
-    <Card section="report" title="Tổng hợp và truy nguồn journal"><LedgerReportPanel shopCode={shopCode} currency={currency} period={period} /></Card>
-    <Card section="extensions" title="Đơn nguồn, hoàn tiền, giá vốn và chứng từ"><ExtensionPanel shopCode={shopCode} currency={currency} actor={actor} roles={roles} /></Card>
-    <Card section="controls" title="Chính sách, mở lại kỳ và chuyển nguồn"><ControlsPanel shopCode={shopCode} currency={currency} roles={roles} username={actor} period={period} /></Card>
+    {activeSection.id === "report" && <Card section="report" title="Tổng hợp và truy nguồn journal"><LedgerReportPanel shopCode={shopCode} currency={currency} period={period} /></Card>}
+    {activeSection.id === "extensions" && <Card section="extensions" title="Đơn nguồn, hoàn tiền, giá vốn và chứng từ"><ExtensionPanel shopCode={shopCode} currency={currency} actor={actor} roles={roles} /></Card>}
+    {activeSection.id === "controls" && <Card section="controls" title="Chính sách, mở lại kỳ và chuyển nguồn"><ControlsPanel shopCode={shopCode} currency={currency} roles={roles} username={actor} period={period} /></Card>}
     {activeSection.id === "planning" && <Card section="planning" title="Dòng tiền và hiệu quả bán hàng"><PlanningPanel key={`${shopCode}:${currency}`} shopCode={shopCode} currency={currency} canEdit={permitted("Maker", "Controller")} /></Card>}
   </div></WorkspaceContext.Provider>;
 }

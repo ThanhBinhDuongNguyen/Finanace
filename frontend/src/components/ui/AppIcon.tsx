@@ -1,7 +1,14 @@
 import type { SVGProps } from "react";
 
-export type IconName = "overview" | "profit" | "balance" | "cash" | "health" | "channel" | "store" | "tracking" | "inventory" | "customers" | "operations" | "menu" | "chevron" | "close" | "arrow";
+export type IconName = "overview" | "profit" | "balance" | "cash" | "health" | "channel" | "store" | "tracking" | "inventory" | "customers" | "operations" | "menu" | "chevron" | "close" | "arrow" | "upload" | "shield" | "book" | "tag" | "lock" | "calendar";
 const paths: Record<IconName, string> = {
+  upload: "M12 16V3 M7 8l5-5 5 5 M4 15v6h16v-6",
+  shield: "M12 3l8 4v6c0 5-8 8-8 8s-8-3-8-8V7z M8 12l3 3 5-6",
+  book: "M12 5C9 3 5 3 2 4v16c3-1 7-1 10 1 3-2 7-2 10-1V4c-3-1-7-1-10 1z M12 5v16",
+  tag: "M3 3h8l10 10-8 8L3 11z M7 7h.01",
+  lock: "M5 10h14v11H5z M8 10V6a4 4 0 0 1 8 0v4",
+  calendar: "M4 5h16v16H4z M8 2v6 M16 2v6 M4 11h16 M8 15h2 M14 15h2",
+
   overview: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   profit: "M4 20V5 M4 20h17 M8 16l4-5 4 2 5-8",
   balance: "M4 4h16v16H4z M4 9h16 M11 9v11 M7 13h1 M7 17h1 M14 13h3 M14 17h3",

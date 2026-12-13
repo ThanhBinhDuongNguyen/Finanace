@@ -66,6 +66,99 @@ public sealed class FinanceApiTests
     }
 
     [Fact]
+    public async Task Journal_export_matches_period_currency_and_scope_and_logout_revokes_session()
+    {
+        await using var factory = new FinanceFactory(); using var client = Client(factory); await Login(client, "maker");
+        object Journal(string id, string period, string currency) => new { shopCode = "TIKTOK-HCM", currency, referenceType = "Settlement", referenceId = id, period, postedBy = "spoofed", reason = "Verified adjustment", evidence = "approved-evidence", lines = new[] { new { accountCode = "112", debit = 100m, credit = 0m }, new { accountCode = "511", debit = 0m, credit = 100m } } };
+        await Post(client, "/api/finance/ledger/journals", Journal("export-dec-vnd", "2026-12-01", "VND"));
+        await Post(client, "/api/finance/ledger/journals", Journal("export-nov-vnd", "2026-11-01", "VND"));
+        await Post(client, "/api/finance/ledger/journals", Journal("export-dec-usd", "2026-12-01", "USD"));
+        var csv = await client.GetStringAsync("/api/finance/reports/journals.csv?shopCode=TIKTOK-HCM&currency=VND&period=2026-12-01");
+        Assert.Contains("export-dec-vnd", csv);
+        Assert.DoesNotContain("export-nov-vnd", csv);
+        Assert.DoesNotContain("export-dec-usd", csv);
+        var report = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/ledger?shopCode=TIKTOK-HCM&currency=VND&period=2026-12-01");
+        Assert.Equal(100m, report.GetProperty("netRevenue").GetDecimal());
+        Assert.Equal(1, report.GetProperty("entries").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/finance/reports/journals.csv?shopCode=SHOPEE-HCM")).StatusCode);
+        (await client.PostAsync("/api/auth/logout", null)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Management_report_uses_journals_with_scope_currency_missing_and_cash_transfer_controls()
+    {
+        await using var factory = new FinanceFactory(); using var client = Client(factory); await Login(client, "admin");
+        async Task Journal(string id, string debit, string credit, decimal amount, string currency = "VND", string period = "2026-12-01", string shop = "TIKTOK-HCM") => await Post(client, "/api/finance/ledger/journals", new { shopCode = shop, currency, referenceType = "Manual", referenceId = id, period, postedBy = "ignored", reason = "Checked source", evidence = "approved", lines = new[] { new { accountCode = debit, debit = amount, credit = 0m }, new { accountCode = credit, debit = 0m, credit = amount } } });
+        await Journal("report-sale", "112", "511", 1000.25m);
+        await Journal("report-return", "521", "112", 100.25m);
+        await Journal("report-cogs", "632", "156", 300m);
+        await Journal("report-selling", "641", "112", 50m);
+        await Journal("report-admin", "642", "112", 20m);
+        await Journal("report-transfer", "111", "112", 200m);
+        await Journal("report-usd", "112", "511", 999m, currency: "USD");
+        await Journal("report-next-year", "112", "511", 777m, period: "2027-01-01");
+        await Journal("report-other-shop", "112", "511", 888m, shop: "SHOPEE-HCM");
+        await Journal("report-opening", "112", "411", 500m, period: "2025-12-01");
+        await Login(client, "maker");
+        var report = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/management?shopCode=TIKTOK-HCM&currency=VND&year=2026");
+        var totals = report.GetProperty("totals");
+        Assert.Equal(900m, totals.GetProperty("netRevenue").GetDecimal());
+        Assert.Equal(300m, totals.GetProperty("cogs").GetDecimal());
+        Assert.Equal(530m, totals.GetProperty("managementProfit").GetDecimal());
+        Assert.Equal(1000.25m, totals.GetProperty("cashIn").GetDecimal());
+        Assert.Equal(170.25m, totals.GetProperty("cashOut").GetDecimal());
+        Assert.Equal(830m, totals.GetProperty("cashNet").GetDecimal());
+        Assert.True(totals.GetProperty("isBalanced").GetBoolean());
+        Assert.Equal("CarriedFromRecordedJournals", report.GetProperty("openingBalanceStatus").GetString());
+        Assert.Equal(1, report.GetProperty("priorJournalCount").GetInt32());
+        var cashAccount = report.GetProperty("trialAccounts").EnumerateArray().Single(x => x.GetProperty("accountCode").GetString() == "112");
+        Assert.Equal(500m, cashAccount.GetProperty("openingDebit").GetDecimal());
+        Assert.Equal(1130m, cashAccount.GetProperty("closingDebit").GetDecimal());
+        var closingDebit = report.GetProperty("trialAccounts").EnumerateArray().Sum(x => x.GetProperty("closingDebit").GetDecimal());
+        var closingCredit = report.GetProperty("trialAccounts").EnumerateArray().Sum(x => x.GetProperty("closingCredit").GetDecimal());
+        Assert.Equal(closingDebit, closingCredit);
+        Assert.Equal(JsonValueKind.Null, report.GetProperty("months")[0].GetProperty("amounts").ValueKind);
+        Assert.Equal(6, report.GetProperty("months")[11].GetProperty("journalCount").GetInt32());
+        var ledger = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/ledger?shopCode=TIKTOK-HCM&currency=VND&period=2026-12-01");
+        Assert.Equal(ledger.GetProperty("managementProfit").GetDecimal(), totals.GetProperty("managementProfit").GetDecimal());
+        await Post(client, "/api/finance/import-batches", Batch("report-unknown"));
+        var partial = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/management?shopCode=TIKTOK-HCM&currency=VND&year=2026");
+        Assert.Equal("Provisional", partial.GetProperty("sourceStatus").GetString());
+        Assert.Equal(1, partial.GetProperty("unknownCount").GetInt32());
+        var csv = await client.GetStringAsync("/api/finance/reports/management.csv?shopCode=TIKTOK-HCM&currency=VND&year=2026");
+        Assert.Contains("definitionVersion,management-journal-v2", csv);
+        Assert.Contains("unknownCount,1", csv);
+        Assert.Contains("openingDebit,openingCredit,movementDebit,movementCredit,closingDebit,closingCredit", csv);
+        var december = csv.Split("\r\n").Single(line => line.StartsWith("12,")).Split(',');
+        Assert.Equal("6", december[1]);
+        Assert.Equal(900m, decimal.Parse(december[3], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(530m, decimal.Parse(december[6], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(830m, decimal.Parse(december[9], System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("", december[10]);
+        var missing = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/management?shopCode=TIKTOK-HCM&currency=VND&year=1999");
+        Assert.Equal("Missing", missing.GetProperty("sourceStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, missing.GetProperty("totals").ValueKind);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/finance/reports/management?shopCode=SHOPEE-HCM&currency=VND&year=2026")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/finance/reports/management.csv?shopCode=SHOPEE-HCM&currency=VND&year=2026")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/finance/reports/management?shopCode=TIKTOK-HCM&currency=VND&year=0")).StatusCode);
+    }
+
+    [Fact]
+    public void Journal_reversals_keep_decimal_balance_and_undefined_margins()
+    {
+        var sale = new Finance.Domain.Ledger.JournalEntry { Lines = [new() { AccountCode = "112", Debit = 0.3m }, new() { AccountCode = "511", Credit = 0.1m }, new() { AccountCode = "511", Credit = 0.2m }] };
+        var reversal = new Finance.Domain.Ledger.JournalEntry { Lines = [new() { AccountCode = "511", Debit = 0.3m }, new() { AccountCode = "112", Credit = 0.3m }] };
+        var result = Finance.Application.Reporting.JournalReporting.Summarize([sale, reversal]);
+        Assert.True(result.IsBalanced);
+        Assert.Equal(0m, result.NetRevenue);
+        Assert.Equal(0m, result.ManagementProfit);
+        Assert.Equal(0m, result.CashNet);
+        Assert.Null(result.GrossMarginPercent);
+        Assert.Null(result.ManagementMarginPercent);
+    }
+
+    [Fact]
     public async Task Journal_retry_is_idempotent_and_whole_month_is_closed()
     {
         await using var factory = new FinanceFactory(); using var client = Client(factory); await Login(client, "maker");
@@ -130,13 +223,16 @@ public sealed class FinanceApiTests
         Assert.Equal("Candidate", candidate.GetProperty("status").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/finance/reconciliation/cases", Case(secondPayout))).StatusCode);
         await Login(client, "checker");
-        var matched = await Post(client, $"/api/finance/reconciliation/cases/{candidate.GetProperty("id").GetString()}/confirm", "maker");
+        var matched = await Post(client, $"/api/finance/reconciliation/cases/{candidate.GetProperty("id").GetString()}/confirm?expectedVersion=1", "maker");
         Assert.Equal("FullyMatched", matched.GetProperty("status").GetString());
         Assert.Equal("checker", matched.GetProperty("reviewedBy").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/finance/reports/journals.csv?shopCode=SHOPEE-HCM")).StatusCode);
         var report = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/ledger?shopCode=TIKTOK-HCM&currency=VND&period=2026-12-01");
         Assert.Equal(100, report.GetProperty("receivedCash").GetDecimal());
         Assert.Equal("Missing", report.GetProperty("sourceStatus").GetString());
+        var management = await client.GetFromJsonAsync<JsonElement>("/api/finance/reports/management?shopCode=TIKTOK-HCM&currency=VND&year=2026");
+        Assert.Equal(100m, management.GetProperty("months")[11].GetProperty("matchedBankReceived").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, management.GetProperty("months")[11].GetProperty("amounts").ValueKind);
     }
 
     [Fact]
@@ -172,6 +268,6 @@ public sealed class FinanceApiTests
         var bank = (await client.GetFromJsonAsync<JsonElement>("/api/finance/reconciliation/bank-transactions"))[0];
         var candidate = await Post(client, "/api/finance/reconciliation/cases", new { payoutId = payout.GetProperty("id").GetString(), bankTransactionId = bank.GetProperty("id").GetString(), tolerance = 0, evidence = "bank", proposedBy = "maker", reason = "payout source" });
         await Login(client, "checker");
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/finance/reconciliation/cases/{candidate.GetProperty("id").GetString()}/confirm", "checker")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync($"/api/finance/reconciliation/cases/{candidate.GetProperty("id").GetString()}/confirm?expectedVersion=1", "checker")).StatusCode);
     }
 }

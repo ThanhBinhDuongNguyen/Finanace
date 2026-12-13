@@ -20,4 +20,5 @@
     <ProjectReference Include="..\Finance.Domain\Finance.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup></ItemGroup>
 </Project>

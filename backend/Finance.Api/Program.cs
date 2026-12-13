@@ -1,3 +1,4 @@
+﻿using Prototype.Access;
 using Finance.Application.Imports;
 using Finance.Application.Exceptions;
 using Finance.Application.Reconciliation;
@@ -72,6 +73,7 @@ builder.WebHost.ConfigureKestrel(options =>
     options.AddServerHeader = false;
     options.Limits.MaxRequestBodySize = 10_000_000;
 });
+builder.AddModuleAccess();
 var app = builder.Build();
 app.Use(async (context, next) =>
 {
@@ -104,7 +106,7 @@ app.Use(async (context, next) =>
 await app.Services.InitializeFinanceDatabaseAsync();
 if (app.Environment.IsDevelopment()) { app.UseSwagger(); app.UseSwaggerUI(); }
 app.UseCors();
-app.UseAuthentication();
+app.UseAuthentication(); app.UsePrototypeAccess();
 app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/health", async (FinanceDbContext db, CancellationToken ct) =>

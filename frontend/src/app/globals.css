@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "../styles/nexus-tokens.css";
 @import "../styles/theme.css";
+@import "../styles/finance.css";
+@import "../styles/oms-ui.css";
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: 5rem; }
@@ -62,7 +64,7 @@ textarea.finance-control { min-height: 7rem; resize: vertical; }
 .finance-table thead th { position: sticky; top: 0; z-index: 3; background: var(--brand-soft); color: var(--brand); font-weight: 600; white-space: nowrap; }
 .finance-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; }
 .finance-table thead th:first-child { z-index: 4; }
-.finance-table tbody td:first-child { background: white; }
+.finance-table tbody :is(th, td):first-child { background: white; z-index: 2; }
 .finance-table tbody tr:hover td { box-shadow: inset 0 0 0 100vmax rgb(30 64 104 / 2%); }
 .finance-table tbody tr:last-child td { border-bottom: 0; }
 .finance-table caption { text-align: left; color: var(--muted); }
@@ -209,3 +211,6 @@ textarea.finance-control { min-height: 7rem; resize: vertical; }
   .finance-chart, .finance-chart--donut, .finance-chart--wide { height: 18rem; }
   .finance-page-footer span { max-width: 25rem; }
 }
+
+/* Row headings also need an opaque frozen surface over horizontally scrolled values. */
+.finance-table{isolation:isolate}.finance-table tbody th[scope="row"]{white-space:nowrap}.finance-table :is(th,td):first-child{box-shadow:2px 0 0 #e7ecf2}
